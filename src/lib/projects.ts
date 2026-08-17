@@ -118,15 +118,21 @@ function normalizeRepositoryKey(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function isExcludedRepository(name: string) {
+export function isExcludedRepository(name: string) {
   return EXCLUDED_REPOSITORY_KEYS.has(normalizeRepositoryKey(name));
 }
 
+// Set once GitHub rejects the configured token. An expired or revoked PAT
+// returns 401 on every request, which is not retryable and would otherwise take
+// down every render permanently and silently.
+let tokenRejected = false;
+
 function buildGitHubHeaders() {
+  const useToken = GITHUB_TOKEN && !tokenRejected;
   return {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    ...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
+    ...(useToken ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {}),
   };
 }
 
@@ -185,6 +191,18 @@ async function fetchGitHubJson<T>(url: string, maxRetries = DEFAULT_MAX_RETRIES)
 
       if (response.status === 404) {
         return null;
+      }
+
+      // Bad credentials: drop the token and immediately retry unauthenticated.
+      // Degrading to the 60/hour anonymous limit keeps the site alive until the
+      // token is rotated, instead of failing every render.
+      if (response.status === 401 && GITHUB_TOKEN && !tokenRejected) {
+        tokenRejected = true;
+        console.error(
+          "[projects] GITHUB_TOKEN rejected by GitHub (401 Bad credentials). " +
+            "Falling back to unauthenticated requests — rotate the token."
+        );
+        continue;
       }
 
       const isRetryable = GITHUB_RETRY_STATUSES.has(response.status);
@@ -368,7 +386,10 @@ async function fetchLatestRepoRelease(repoName: string): Promise<GitHubRelease |
   return request;
 }
 
-async function fetchRepoTotalDownloads(repoName: string): Promise<number | null> {
+// Returns the summed asset download count, or null when GitHub could not be
+// read. Null means "unknown" and must never be rendered as 0 — a failed fetch
+// looks identical to a real zero otherwise.
+export async function getRepoTotalDownloads(repoName: string): Promise<number | null> {
   let total = 0;
   let sawAnyRelease = false;
 
@@ -379,7 +400,9 @@ async function fetchRepoTotalDownloads(repoName: string): Promise<number | null>
       )}/${encodeURIComponent(repoName)}/releases?per_page=100&page=${page}`
     );
 
-    if (!releases || releases.length === 0) {
+    // An unexpected non-array body (error payload served with a 2xx) would
+    // otherwise throw on iteration and take the whole page render down.
+    if (!Array.isArray(releases) || releases.length === 0) {
       break;
     }
 
@@ -562,7 +585,7 @@ export async function getProjectDetail(repoNameOrSlug: string): Promise<ProjectD
   const [readme, latestReleaseRaw, totalDownloads] = await Promise.all([
     fetchRepoReadme(repoData.name),
     fetchLatestRepoRelease(repoData.name),
-    fetchRepoTotalDownloads(repoData.name),
+    getRepoTotalDownloads(repoData.name),
   ]);
   const branch = repoData.default_branch || "main";
   const latestRelease = toProjectRelease(latestReleaseRaw);

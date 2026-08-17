@@ -312,7 +312,7 @@ export default async function ProjectPage({ params }: PageProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-4 text-sm font-medium text-white/70 mb-12">
-            <DownloadCounter owner={GITHUB_OWNER} repo={repoData.name} initialCount={totalDownloads} />
+            <DownloadCounter repo={repoData.name} initialCount={totalDownloads} />
             {repoData.language && (
               <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 backdrop-blur-sm">
                 <span className="w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_10px_rgba(59,130,246,0.8)]" />

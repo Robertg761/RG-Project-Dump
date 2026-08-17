@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getRepoMeta } from "../src/lib/projects.ts";
+// projects.ts reads GITHUB_TOKEN once at import time, and these cases describe
+// the unauthenticated path. Clear it before importing so the results don't
+// depend on whether the developer happens to have a token in their shell.
+// The authenticated 401 path is covered in github-token-fallback.test.mts.
+delete process.env.GITHUB_TOKEN;
+const { getRepoMeta } = await import("../src/lib/projects.ts");
 
 async function withMockFetch(
   mockFetch: typeof globalThis.fetch,

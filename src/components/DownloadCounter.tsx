@@ -35,55 +35,47 @@ function AnimatedNumber({ value }: { value: number }) {
 }
 
 export function DownloadCounter({
-  owner,
   repo,
   initialCount,
 }: {
-  owner: string;
   repo: string;
   initialCount: number | null;
 }) {
   const [count, setCount] = useState<number | null>(initialCount);
 
   useEffect(() => {
-    if (initialCount === null) return;
     let active = true;
 
     async function poll() {
       try {
-        const res = await fetch(
-          `https://api.github.com/repos/${owner}/${repo}/releases?per_page=100`,
-          {
-            cache: "no-store",
-            headers: { Accept: "application/vnd.github+json" },
-          }
-        );
+        // Server route, not api.github.com directly: it uses the site's token
+        // and one CDN-cached result serves everyone.
+        const res = await fetch(`/api/downloads/${encodeURIComponent(repo)}/`, {
+          cache: "no-store",
+        });
         if (!res.ok) return;
 
-        const releases: unknown = await res.json();
-        if (!Array.isArray(releases)) return;
-        // A full page may mean more pages exist; skip to avoid undercounting.
-        if (releases.length === 100) return;
-
-        let total = 0;
-        for (const release of releases as Array<{
-          assets?: Array<{ download_count?: number }>;
-        }>) {
-          for (const asset of release.assets ?? []) {
-            total +=
-              typeof asset.download_count === "number" ? asset.download_count : 0;
-          }
+        const data: unknown = await res.json();
+        const next = (data as { total?: unknown } | null)?.total;
+        // null means the upstream read failed — keep whatever we already have.
+        if (typeof next !== "number" || !Number.isFinite(next) || next < 0) {
+          return;
         }
 
-        if (active) setCount(total);
+        if (!active) return;
+        setCount((current) => {
+          // A zero from a degraded response must never wipe a known-good total.
+          if (next === 0 && (current ?? 0) > 0) return current;
+          return next;
+        });
       } catch {
-        // Keep the current value on network error or rate limit.
+        // Keep the current value on network error.
       }
     }
 
-    const initialTimer = setTimeout(poll, 4000);
-    // Refresh every 30 minutes — frequent enough to feel live without hammering
-    // GitHub's unauthenticated rate limit from every visitor's browser.
+    // When the server render came back without a count, fetch straight away so
+    // the badge can still appear instead of staying hidden.
+    const initialTimer = setTimeout(poll, initialCount === null ? 0 : 4000);
     const interval = setInterval(poll, 30 * 60 * 1000);
 
     return () => {
@@ -91,7 +83,7 @@ export function DownloadCounter({
       clearTimeout(initialTimer);
       clearInterval(interval);
     };
-  }, [owner, repo, initialCount]);
+  }, [repo, initialCount]);
 
   if (count === null) return null;
 
