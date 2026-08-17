@@ -3,12 +3,17 @@ import {
   fromProjectSlug,
   getRepoTotalDownloads,
   isExcludedRepository,
+  type RepoDownloadTotal,
 } from "@/lib/projects";
 
 // Counting downloads server-side means one authenticated GitHub call (via
 // GITHUB_TOKEN) is shared by every visitor through the CDN, instead of each
 // browser spending its own 60-requests/hour unauthenticated quota on
 // api.github.com — which is what made the counter unreliable per-visitor.
+// A repo with no releases yet gets this too: "no releases" is a settled answer,
+// not a failure, and re-asking GitHub every minute forever to re-confirm it
+// burns the very quota this route exists to conserve. A first release shows up
+// within the 15-minute window.
 const SUCCESS_CACHE = "public, s-maxage=900, stale-while-revalidate=86400";
 // Cache failures briefly so a GitHub blip can't pin an error for 15 minutes.
 const FAILURE_CACHE = "public, s-maxage=60";
@@ -34,18 +39,24 @@ export async function GET(
   // read leaves the last good page in place rather than replacing it. This
   // route wants the opposite: a 200 carrying null, so the client can tell
   // "unknown" apart from a real zero and keep the total it already shows.
-  let total: number | null = null;
+  let result: RepoDownloadTotal | { status: "unknown" };
   try {
-    total = await getRepoTotalDownloads(repoName);
+    result = await getRepoTotalDownloads(repoName);
   } catch (error) {
     console.error(`[api/downloads] ${repoName}: ${String(error)}`);
+    result = { status: "unknown" };
   }
 
+  // Both "empty" and "unknown" send null — the client hides the badge either
+  // way — but only a genuine failure is worth re-asking about a minute later.
   return NextResponse.json(
-    { repo: repoName, total },
+    { repo: repoName, total: result.status === "ok" ? result.total : null },
     {
       status: 200,
-      headers: { "Cache-Control": total === null ? FAILURE_CACHE : SUCCESS_CACHE },
+      headers: {
+        "Cache-Control":
+          result.status === "unknown" ? FAILURE_CACHE : SUCCESS_CACHE,
+      },
     }
   );
 }

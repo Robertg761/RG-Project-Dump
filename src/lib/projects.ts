@@ -386,10 +386,22 @@ async function fetchLatestRepoRelease(repoName: string): Promise<GitHubRelease |
   return request;
 }
 
-// Returns the summed asset download count, or null when GitHub could not be
-// read. Null means "unknown" and must never be rendered as 0 — a failed fetch
-// looks identical to a real zero otherwise.
-export async function getRepoTotalDownloads(repoName: string): Promise<number | null> {
+// "empty" (the repo has published no releases) and "unknown" (GitHub could not
+// be read) both render as no badge, but they are not the same fact: "empty" is
+// a stable answer worth caching, "unknown" is a transient failure worth
+// retrying soon. Collapsing them into a bare null forced the caller to treat a
+// permanent answer as a failure and re-ask every minute forever.
+export type RepoDownloadTotal =
+  | { status: "ok"; total: number }
+  | { status: "empty" };
+
+// Returns the summed asset download count. Throws when GitHub is unreadable, so
+// a failed read leaves the last good page in place rather than replacing it —
+// callers that want a value instead of an exception catch and treat it as
+// "unknown". A real zero must never be conflated with a failed fetch.
+export async function getRepoTotalDownloads(
+  repoName: string
+): Promise<RepoDownloadTotal> {
   let total = 0;
   let sawAnyRelease = false;
 
@@ -418,7 +430,7 @@ export async function getRepoTotalDownloads(repoName: string): Promise<number | 
     }
   }
 
-  return sawAnyRelease ? total : null;
+  return sawAnyRelease ? { status: "ok", total } : { status: "empty" };
 }
 
 async function fetchAllPublicRepos(): Promise<GitHubRepo[]> {
@@ -582,13 +594,16 @@ export async function getProjectDetail(repoNameOrSlug: string): Promise<ProjectD
     return null;
   }
 
-  const [readme, latestReleaseRaw, totalDownloads] = await Promise.all([
+  const [readme, latestReleaseRaw, downloads] = await Promise.all([
     fetchRepoReadme(repoData.name),
     fetchLatestRepoRelease(repoData.name),
     getRepoTotalDownloads(repoData.name),
   ]);
   const branch = repoData.default_branch || "main";
   const latestRelease = toProjectRelease(latestReleaseRaw);
+  // The page only needs a number to render or nothing to hide the badge; a repo
+  // with no releases and an unreadable GitHub look the same to it.
+  const totalDownloads = downloads.status === "ok" ? downloads.total : null;
 
   return { repoData, readme, branch, latestRelease, totalDownloads };
 }
