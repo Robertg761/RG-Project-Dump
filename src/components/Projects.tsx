@@ -74,12 +74,23 @@ export function Projects({ projects }: ProjectsProps) {
                 <div className="flex items-center gap-3 min-w-0">
                   <TerminalSquare className="text-accent shrink-0" size={24} />
                   <h3 className="text-2xl font-bold leading-tight min-w-0">
-                    <Link
-                      href={`/project/${encodeURIComponent(project.repoName)}`}
-                      className="hover:text-accent transition-colors break-words"
-                    >
-                      {project.title}
-                    </Link>
+                    {project.websiteUrl ? (
+                      <a
+                        href={project.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-accent transition-colors break-words"
+                      >
+                        {project.title}
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/project/${encodeURIComponent(project.repoName)}`}
+                        className="hover:text-accent transition-colors break-words"
+                      >
+                        {project.title}
+                      </Link>
+                    )}
                   </h3>
                 </div>
                 <span className={versionBadgeClass}>
@@ -101,13 +112,25 @@ export function Projects({ projects }: ProjectsProps) {
               </div>
               
               <div className="flex items-center gap-4 pt-4 border-t border-white/10 mt-auto">
-                <Link
-                  href={`/project/${encodeURIComponent(project.repoName)}`}
-                  className="flex items-center gap-2 text-sm font-medium hover:text-accent transition-colors"
-                >
-                  <ExternalLink size={16} />
-                  View Project
-                </Link>
+                {project.websiteUrl ? (
+                  <a
+                    href={project.websiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 text-sm font-medium hover:text-accent transition-colors"
+                  >
+                    <ExternalLink size={16} />
+                    Visit Website
+                  </a>
+                ) : (
+                  <Link
+                    href={`/project/${encodeURIComponent(project.repoName)}`}
+                    className="flex items-center gap-2 text-sm font-medium hover:text-accent transition-colors"
+                  >
+                    <ExternalLink size={16} />
+                    View Project
+                  </Link>
+                )}
                 <a
                   href={project.bugLink}
                   target="_blank"

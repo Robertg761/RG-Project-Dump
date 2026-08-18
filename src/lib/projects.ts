@@ -7,6 +7,11 @@ const GITHUB_API_BASE = "https://api.github.com";
 // Repos hidden from the site. Keys are normalized (lowercased, alphanumerics
 // only) — e.g. "RG-Project-Dump" -> "rgprojectdump" hides this site's own repo.
 const EXCLUDED_REPOSITORY_KEYS = new Set(["rgtools", "rgprojectdump"]);
+// Repos whose cards should link straight to an external website instead of the
+// internal /project/[slug] page. Keys are normalized like EXCLUDED_REPOSITORY_KEYS.
+const PROJECT_WEBSITE_OVERRIDES: Record<string, string> = {
+  hadesktopwidget: "https://ha-desktop-widget.vercel.app",
+};
 const STAR_WEIGHT = 0.55;
 const RECENCY_WEIGHT = 0.45;
 const GITHUB_RETRY_STATUSES = new Set([403, 429, 500, 502, 503, 504]);
@@ -97,6 +102,8 @@ export interface Project {
   tags: string[];
   link: string;
   bugLink: string;
+  // External website to open instead of the internal project page, when set.
+  websiteUrl: string | null;
 }
 
 interface ProjectDetail {
@@ -367,6 +374,7 @@ function toProject(repo: GitHubRepo, latestRelease: GitHubRelease | null): Proje
     tags: tags.length > 0 ? tags : ["Public Repo"],
     link: repo.html_url,
     bugLink: `${repo.html_url}/issues`,
+    websiteUrl: PROJECT_WEBSITE_OVERRIDES[normalizeRepositoryKey(repo.name)] ?? null,
   };
 }
 
