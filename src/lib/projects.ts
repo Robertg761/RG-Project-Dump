@@ -99,7 +99,7 @@ export interface Project {
   repoName: string;
   description: string;
   version: string;
-  tags: string[];
+  stars: number;
   link: string;
   bugLink: string;
   // External website to open instead of the internal project page, when set.
@@ -147,7 +147,11 @@ async function readBuildProjectCache(maxAgeMs?: number) {
   try {
     const raw = await fs.readFile(BUILD_CACHE_PATH, "utf-8");
     const parsed = JSON.parse(raw) as ProjectCachePayload;
-    if (!Array.isArray(parsed.projects) || typeof parsed.updatedAt !== "number") {
+    if (
+      !Array.isArray(parsed.projects) ||
+      typeof parsed.updatedAt !== "number" ||
+      parsed.projects.some((project) => typeof project.stars !== "number")
+    ) {
       return null;
     }
 
@@ -235,14 +239,6 @@ async function fetchGitHubJson<T>(url: string, maxRetries = DEFAULT_MAX_RETRIES)
   throw lastError instanceof Error
     ? lastError
     : new Error("GitHub API request failed after retries.");
-}
-
-function normalizeTag(value: string) {
-  return value
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function formatDate(dateString: string) {
@@ -359,10 +355,6 @@ function rankReposForListing(repos: GitHubRepo[]) {
 }
 
 function toProject(repo: GitHubRepo, latestRelease: GitHubRelease | null): Project {
-  const topicTags = (repo.topics ?? []).slice(0, 3).map(normalizeTag);
-  const languageTag = repo.language ? [repo.language] : [];
-  const tags = [...new Set([...languageTag, ...topicTags])];
-
   return {
     id: repo.id,
     title: repo.name,
@@ -371,7 +363,7 @@ function toProject(repo: GitHubRepo, latestRelease: GitHubRelease | null): Proje
     version: latestRelease
       ? formatReleaseVersion(latestRelease)
       : formatVersionDate(repo.pushed_at || repo.updated_at),
-    tags: tags.length > 0 ? tags : ["Public Repo"],
+    stars: typeof repo.stargazers_count === "number" ? Math.max(repo.stargazers_count, 0) : 0,
     link: repo.html_url,
     bugLink: `${repo.html_url}/issues`,
     websiteUrl: PROJECT_WEBSITE_OVERRIDES[normalizeRepositoryKey(repo.name)] ?? null,

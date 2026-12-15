@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ExternalLink, Bug, TerminalSquare, Tag } from "lucide-react";
+import { ExternalLink, Bug, TerminalSquare, Tag, Star } from "lucide-react";
 import Link from "next/link";
 import type { Project } from "@/lib/projects";
 
@@ -103,12 +103,14 @@ export function Projects({ projects }: ProjectsProps) {
                 {project.description}
               </p>
               
-              <div className="flex flex-wrap gap-2 mb-8">
-                {project.tags.map(tag => (
-                  <span key={tag} className="text-xs font-medium px-3 py-1 rounded-full bg-accent/20 text-accent">
-                    {tag}
+              <div className="flex items-center gap-2 mb-6">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-400/25">
+                  <Star size={12} className="text-yellow-400 fill-yellow-400/80" />
+                  <span>{project.stars.toLocaleString()}</span>
+                  <span className="text-amber-200/70">
+                    {project.stars === 1 ? "Star" : "Stars"}
                   </span>
-                ))}
+                </span>
               </div>
               
               <div className="flex items-center gap-4 pt-4 border-t border-white/10 mt-auto">
